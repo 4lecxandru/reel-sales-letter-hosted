@@ -9,6 +9,8 @@ export default defineNuxtConfig({
     databaseUrl: process.env.DATABASE_URL ?? '',
     authSecret: process.env.BETTER_AUTH_SECRET ?? '',
     appBaseUrl: process.env.APP_BASE_URL ?? 'http://localhost:3000',
+    mutationAppBaseUrl:
+      process.env.APP_BASE_URL || process.env.NUXT_APP_URL || 'https://rsl.byzbros.com',
     resendApiKey: process.env.RESEND_API_KEY ?? '',
     emailFrom: process.env.EMAIL_FROM ?? 'ReelSalesLetter <noreply@example.invalid>',
     stripeSecretKey: process.env.STRIPE_SECRET_KEY ?? '',
