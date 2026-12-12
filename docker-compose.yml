@@ -4,12 +4,11 @@ services:
   postgres:
     image: postgres:17-alpine
     restart: unless-stopped
+    mem_limit: 512m
     environment:
-      POSTGRES_DB: reelsales
-      POSTGRES_USER: reelsales_owner
+      POSTGRES_DB: ${POSTGRES_DB:-reelsales}
+      POSTGRES_USER: ${POSTGRES_USER:-reelsales_owner}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-reelsales_dev_only}
-    ports:
-      - "127.0.0.1:5432:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./docker/db/init:/docker-entrypoint-initdb.d:ro
@@ -20,45 +19,22 @@ services:
       retries: 20
 
   minio:
-    image: quay.io/minio/minio:latest
-    command: server /data --console-address ":9001"
+    image: rustfs/rustfs:latest
     restart: unless-stopped
+    mem_limit: 512m
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-rsl_minio}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-rsl_minio_dev_only}
-    ports:
-      - "127.0.0.1:9000:9000"
-      - "127.0.0.1:9001:9001"
+      RUSTFS_ACCESS_KEY: ${MINIO_ROOT_USER:-rsl_minio}
+      RUSTFS_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-rsl_minio_dev_only}
     volumes:
       - minio-data:/data
-    healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9000/minio/health/live || exit 1"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-
-  minio-init:
-    image: quay.io/minio/mc:latest
-    depends_on:
-      minio:
-        condition: service_healthy
-    entrypoint: ["/bin/sh", "-c"]
-    command: >-
-      mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" &&
-      mc mb --ignore-existing local/reels &&
-      mc cors set local/reels /config/cors.xml
-    environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-rsl_minio}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-rsl_minio_dev_only}
-    volumes:
-      - ./docker/minio/cors.xml:/config/cors.xml:ro
 
   migrate:
     build: .
     command: ["npm", "run", "db:migrate"]
     restart: "no"
+    mem_limit: 512m
     environment:
-      MIGRATIONS_DATABASE_URL: postgres://reelsales_owner:${POSTGRES_PASSWORD:-reelsales_dev_only}@postgres:5432/reelsales
+      MIGRATIONS_DATABASE_URL: postgres://${POSTGRES_USER:-reelsales_owner}:${POSTGRES_PASSWORD:-reelsales_dev_only}@postgres:5432/${POSTGRES_DB:-reelsales}
     depends_on:
       postgres:
         condition: service_healthy
@@ -66,10 +42,11 @@ services:
   app:
     build: .
     restart: unless-stopped
+    mem_limit: 1g
     environment:
-      NODE_ENV: ${NODE_ENV:-development}
+      NODE_ENV: ${NODE_ENV:-production}
       NUXT_APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
-      NUXT_DATABASE_URL: postgres://rsl_app:${APP_DB_PASSWORD:-rsl_app_dev_only}@postgres:5432/reelsales
+      NUXT_DATABASE_URL: postgres://rsl_app:${APP_DB_PASSWORD:-rsl_app_dev_only}@postgres:5432/${POSTGRES_DB:-reelsales}
       NUXT_AUTH_SECRET: ${BETTER_AUTH_SECRET:-replace-with-at-least-32-random-bytes}
       NUXT_RESEND_API_KEY: ${RESEND_API_KEY:-}
       NUXT_EMAIL_FROM: ${EMAIL_FROM:-ReelSalesLetter <noreply@example.invalid>}
@@ -82,13 +59,13 @@ services:
       NUXT_S3_BUCKET: ${S3_BUCKET:-reels}
       NUXT_S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-rsl_minio}
       NUXT_S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-rsl_minio_dev_only}
-    ports:
-      - "3000:3000"
+    expose:
+      - "3000"
     depends_on:
       postgres:
         condition: service_healthy
-      minio-init:
-        condition: service_completed_successfully
+      minio:
+        condition: service_started
       migrate:
         condition: service_completed_successfully
     healthcheck:
