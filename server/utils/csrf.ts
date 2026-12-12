@@ -7,7 +7,11 @@ export function assertMutationOrigin(event: H3Event) {
   const origin = getHeader(event, 'origin')
   const config = useRuntimeConfig()
   let validOrigin = false
-  try { validOrigin = Boolean(origin) && new URL(origin!).origin === new URL(config.appBaseUrl).origin } catch { validOrigin = false }
+  try {
+    validOrigin = Boolean(origin) && new URL(origin!).origin === new URL(config.mutationAppBaseUrl).origin
+  } catch {
+    validOrigin = false
+  }
   if (!validOrigin) {
     throw createError({ statusCode: 403, statusMessage: 'Origine invalidă' })
   }
